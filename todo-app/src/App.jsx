@@ -1,121 +1,150 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
+import { useState, memo, useCallback, useEffect } from 'react'
+import { fetchTodoList} from './services/todoService.js'
 import './App.css'
 
+const TODO_STORAGE_KEY = 'todo';
+
+function loadSavedTodos() {
+  try{
+    const saved = localStorage.getItem(TODO_STORAGE_KEY)
+    if(saved === null) return null;
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch{
+    return null;
+  }
+}
+
+/*
+* Example todo object
+* { id: "a1b2c3", text: "Buy milk", done: false }
+* */
+
+const TodoItem = memo(function TodoItem({todo, toggleTodo, deleteTodo}) {
+  console.log('Render TodoItem')
+  return (<li className={todo.done ? 'done' : ''}>
+    <input
+      type="checkbox"
+      checked={todo.done}
+      onChange={() => toggleTodo(todo.id)}
+    />
+    <span>{todo.text}</span>
+    <button type="button" onClick={() => deleteTodo(todo.id)}>Delete</button>
+  </li>)
+});
+
+
 function App() {
-  const [count, setCount] = useState(0)
+  // read storage todos
+  const [savedTodos] = useState(loadSavedTodos)
+  // why ?? is better than || ?? because it is ideal for default values that are not 0
+  const [todos, setTodos] = useState(savedTodos ?? [])
+  const [loading, setLoading] = useState(savedTodos === null)
+  const [error, setError] = useState(null)
+  const [text, setText] = useState('');
 
+  // fetch the initial list from storage if available
+  useEffect(() => {
+    if(savedTodos !== null) return;
+    let ignore = false;
+    fetchTodoList()
+      .then((data) => {
+        if(!ignore) {
+          setTodos(data)
+        }
+      })
+      .catch((err) => {
+        if(!ignore) {
+          setError(err)
+        }
+      })
+      .finally(() => {
+        if(!ignore) {
+          setLoading(false)
+        }
+      })
+
+    return () => {
+      ignore = true;
+    }
+
+  },[savedTodos])
+
+  // Save on every change, but never on error or loading
+  useEffect(() => {
+    if(loading || error) return;
+    try {
+      localStorage.setItem(TODO_STORAGE_KEY, JSON.stringify(todos))
+    } catch {
+     // storage full or blocked
+    }
+  }, [todos, loading, error])
+
+  function handleSubmit(e){
+    e.preventDefault();
+    const trimmed = text.trim();
+
+    if(!trimmed) return;
+    // updating array of todo items
+    setTodos((prev) => [
+      ...prev,
+    { id: crypto.randomUUID(), text: trimmed, done: false}
+    ])
+  }
+
+  const toggleTodo = useCallback(function toggleTodo(id) {
+    setTodos((prev) =>
+      prev.map((t) => t.id === id ? { ...t, done: !t.done} : t)
+    )
+  }, [])
+
+  const deleteTodo = useCallback(function deleteTodo(id) {
+    setTodos((prev) =>
+      prev.filter(t => t.id !== id)
+    )
+  }, [])
+
+  const remaining = todos.filter((todo) => !todo.done).length
+
+  console.log('Render App')
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <div className='app'>
+      <h1>My Todo List</h1>
+      <form onSubmit={handleSubmit}>
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder='Enter text'
+        />
+        <button type="submit">Add</button>
+      </form>
 
-      <div className="ticks"></div>
+      {loading && (<p>Loading Todos</p>)}
+      {error && (<p clasName="error"> {error}</p>)}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      {!loading && !error && (<>
+        <ul>
+          {todos.map((todo) => (
+            // <li key={todo.id}>
+            //   <input
+            //     type="checkbox"
+            //     checked={todo.done}
+            //     onChange={() => toggleTodo(todo.id)}
+            //     />
+            //   <span>{todo.text}</span>
+            //   <button type="button" onClick={() => deleteTodo(todo.id)}>Delete</button>
+            // </li>
+            <TodoItem
+              key={todo.id}
+              todo={todo}
+              toggleTodo={() => toggleTodo(todo.id)}
+              deleteTodo={() => deleteTodo(todo.id)}
+            />
+          ))}
+        </ul>
+      </>)}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    </div>
   )
 }
 
